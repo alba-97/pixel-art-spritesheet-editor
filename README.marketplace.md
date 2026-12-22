@@ -32,7 +32,7 @@ This repository builds two editions from the same code:
 - **Free:** edit canvases up to 256 × 256 pixels and up to 3 layers. Saving works as PNG. Editable `.passe` projects are shown in Save As as a Pro option.
 - **Pro:** unlimited canvas size and layers, editable `.passe` project files, and PNG export. Pro is a one-time $5 purchase.
 
-In the Free edition, trying to exceed a limit or choosing `.passe` opens an upgrade message. The Pro link is configured in `src/edition.ts` (`PRO_URL`).
+In the Free edition, trying to exceed a limit or choosing `.passe` opens an upgrade message with a link to get Pro.
 
 ## Installation
 
