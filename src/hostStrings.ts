@@ -19,13 +19,33 @@ export interface HostStrings {
   backupCreateFailed: string;
   backupDeleteFailed: string;
   languageUpdateFailed: string;
+  freeDimensionLimit: string;
+  upgradeToPro: string;
+  proNotAvailable: string;
+  proRequiredForProject: string;
+  saveAsTitle: string;
+  saveAsPlaceholder: string;
+  pngFormatLabel: string;
+  projectFormatLabel: string;
+  projectFilter: string;
+  proOnly: string;
 }
 
 const en: HostStrings = {
   newSpriteTitle: 'New sprite',
   widthPrompt: 'Width in pixels',
   heightPrompt: 'Height in pixels',
-  invalidDimension: 'Enter an integer between 1 and 4096.',
+  invalidDimension: 'Enter a positive whole number.',
+  freeDimensionLimit: 'The Free version supports images up to 256 × 256 pixels. Upgrade to Pro for $5 to use larger canvases.',
+  upgradeToPro: 'Upgrade to Pro',
+  proNotAvailable: 'The Pro version is not available yet.',
+  proRequiredForProject: 'Editable .passe projects are a Pro feature. Upgrade to Pro for $5 to save layered files.',
+  saveAsTitle: 'Save as',
+  saveAsPlaceholder: 'Choose how to save this document',
+  pngFormatLabel: 'PNG image (.png)',
+  projectFormatLabel: 'Editable project (.passe)',
+  projectFilter: 'Pixel Art project',
+  proOnly: 'Pro only',
   saveTitle: 'Save new sprite',
   openImageTitle: 'Open image',
   pngFilter: 'PNG image',
@@ -45,7 +65,17 @@ const es: HostStrings = {
   newSpriteTitle: 'Nuevo sprite',
   widthPrompt: 'Ancho en píxeles',
   heightPrompt: 'Alto en píxeles',
-  invalidDimension: 'Introduce un número entero entre 1 y 4096.',
+  invalidDimension: 'Introduce un número entero positivo.',
+  freeDimensionLimit: 'La versión gratuita admite imágenes de hasta 256 × 256 píxeles. Actualiza a Pro por 5 USD para usar lienzos más grandes.',
+  upgradeToPro: 'Actualizar a Pro',
+  proNotAvailable: 'La versión Pro todavía no está disponible.',
+  proRequiredForProject: 'Los proyectos editables .passe son una función de Pro. Actualiza a Pro por 5 USD para guardar archivos con capas.',
+  saveAsTitle: 'Guardar como',
+  saveAsPlaceholder: 'Elige cómo guardar este documento',
+  pngFormatLabel: 'Imagen PNG (.png)',
+  projectFormatLabel: 'Proyecto editable (.passe)',
+  projectFilter: 'Proyecto de Pixel Art',
+  proOnly: 'Solo Pro',
   saveTitle: 'Guardar nuevo sprite',
   openImageTitle: 'Abrir imagen',
   pngFilter: 'Imagen PNG',

@@ -1,7 +1,11 @@
+import { FREE_MAX_LAYERS, FREE_MAX_SIZE, IS_PRO } from '../src/edition';
 import type {
   HostMessage,
+  ImageFormat,
+  InitMessage,
   LanguageInfo,
   LanguagePreference,
+  LoadMessage,
   UILanguage,
   WebviewMessage
 } from '../src/protocol';
@@ -104,6 +108,25 @@ interface HistorySnapshot {
   activeLayerId: string;
   layers: LayerSnapshot[];
 }
+
+interface ProjectLayerData {
+  id: string;
+  name: string;
+  visible: boolean;
+  opacity: number;
+  image: string;
+}
+
+interface ProjectFileData {
+  format: 'pixel-art-project';
+  version: 1;
+  width: number;
+  height: number;
+  activeLayerId?: string;
+  layers: ProjectLayerData[];
+}
+
+type PaywallReason = 'size' | 'layers' | 'project';
 
 interface ToolDefinition {
   id: ToolId;
@@ -349,8 +372,8 @@ function readPrefs(): Prefs {
     contiguous: coerceBool(raw.contiguous, DEFAULTS.contiguous),
     showGrid: coerceBool(raw.showGrid, DEFAULTS.showGrid),
     sheetEnabled: coerceBool(raw.sheetEnabled, DEFAULTS.sheetEnabled),
-    cellW: coerceInt(raw.cellW, 1, 4096, DEFAULTS.cellW),
-    cellH: coerceInt(raw.cellH, 1, 4096, DEFAULTS.cellH),
+    cellW: coerceInt(raw.cellW, 1, Number.MAX_SAFE_INTEGER, DEFAULTS.cellW),
+    cellH: coerceInt(raw.cellH, 1, Number.MAX_SAFE_INTEGER, DEFAULTS.cellH),
     frameStart: coerceInt(raw.frameStart, 0, 100000, DEFAULTS.frameStart),
     frameEnd: coerceInt(raw.frameEnd, 0, 100000, DEFAULTS.frameEnd),
     fps: coerceInt(raw.fps, 1, 60, DEFAULTS.fps),
@@ -363,6 +386,75 @@ function readPrefs(): Prefs {
 
 function cloneImageData(image: ImageData): ImageData {
   return new ImageData(new Uint8ClampedArray(image.data), image.width, image.height);
+}
+
+function parseProjectFile(raw: string): ProjectFileData | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw) as unknown;
+  } catch (error) {
+    console.warn('No se pudo leer el proyecto.', error);
+    return null;
+  }
+  if (!isRecord(data) || data.format !== 'pixel-art-project' || data.version !== 1) {
+    return null;
+  }
+  const width = typeof data.width === 'number' ? data.width : 0;
+  const height = typeof data.height === 'number' ? data.height : 0;
+  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1) {
+    return null;
+  }
+  if (!Array.isArray(data.layers) || data.layers.length === 0) {
+    return null;
+  }
+  const layers: ProjectLayerData[] = [];
+  for (const entry of data.layers) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const id = typeof entry.id === 'string' ? entry.id : '';
+    const image = typeof entry.image === 'string' ? entry.image : '';
+    if (!id || !image.startsWith('data:image/png')) {
+      return null;
+    }
+    const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name : id;
+    const visible = typeof entry.visible === 'boolean' ? entry.visible : true;
+    const opacityValue = typeof entry.opacity === 'number' ? entry.opacity : 100;
+    layers.push({
+      id,
+      name,
+      visible,
+      opacity: clamp(Math.round(opacityValue), 0, 100),
+      image
+    });
+  }
+  return {
+    format: 'pixel-art-project',
+    version: 1,
+    width,
+    height,
+    activeLayerId: typeof data.activeLayerId === 'string' ? data.activeLayerId : undefined,
+    layers
+  };
+}
+
+function decodeImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.addEventListener('load', () => resolve(image));
+    image.addEventListener('error', () => reject(new Error('No se pudo cargar una capa del proyecto.')));
+    image.src = dataUrl;
+  });
+}
+
+function encodeProjectDataUrl(project: ProjectFileData): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(project));
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  }
+  return `data:application/json;base64,${btoa(binary)}`;
 }
 
 function rectIsValid(rect: Rect): boolean {
@@ -416,6 +508,11 @@ export class PixelEditor {
   private readonly undoButton = $<HTMLButtonElement>('undoBtn');
   private readonly redoButton = $<HTMLButtonElement>('redoBtn');
   private readonly saveButton = $<HTMLButtonElement>('saveBtn');
+  private readonly saveAsButton = $<HTMLButtonElement>('saveAsBtn');
+  private readonly paywall = $('paywall');
+  private readonly paywallMessage = $('paywallMessage');
+  private readonly paywallCloseButton = $<HTMLButtonElement>('paywallClose');
+  private readonly paywallUpgradeButton = $<HTMLButtonElement>('paywallUpgrade');
   private readonly zoomResetButton = $<HTMLButtonElement>('zoomReset');
   private readonly gridButton = $<HTMLButtonElement>('gridToggle');
   private readonly statusCoords = $('statusCoords');
@@ -472,6 +569,9 @@ export class PixelEditor {
   private buffer: ImageData | null = null;
   private width = 0;
   private height = 0;
+  private sizeBlocked = false;
+  private paywallOpen = false;
+  private paywallReason: PaywallReason = 'size';
   private layers: Layer[] = [];
   private activeLayerId = '';
   private nextLayerId = 1;
@@ -565,18 +665,16 @@ export class PixelEditor {
   handleHostMessage(message: HostMessage): void {
     switch (message.type) {
       case 'init':
-        this.applyLanguageInfo(message);
-        this.loadImage(message.dataUrl);
+        this.handleDocumentMessage(message);
         break;
       case 'load':
-        this.applyLanguageInfo(message);
-        this.loadImage(message.dataUrl);
+        this.handleDocumentMessage(message);
         break;
       case 'language':
         this.applyLanguageInfo(message);
         break;
       case 'serialize':
-        this.serialize(message.id);
+        this.serialize(message.id, message.format);
         break;
       case 'saved':
         this.savedIndex = message.historyIndex >= 0 ? message.historyIndex : this.historyIndex;
@@ -612,6 +710,58 @@ export class PixelEditor {
         }
         break;
     }
+  }
+
+  private handleDocumentMessage(message: InitMessage | LoadMessage): void {
+    this.applyLanguageInfo(message);
+    if (message.format === 'passe') {
+      if (!IS_PRO) {
+        this.hideOverlay();
+        this.showPaywall('project');
+        return;
+      }
+      this.loadProject(message.project ?? '');
+      return;
+    }
+    this.loadImage(message.dataUrl ?? '');
+  }
+
+  private paywallMessageKey(reason: PaywallReason): MessageKey {
+    if (reason === 'layers') {
+      return 'pro.layerLimit';
+    }
+    if (reason === 'project') {
+      return 'pro.projectLocked';
+    }
+    return 'pro.sizeLimit';
+  }
+
+  private showPaywall(reason: PaywallReason): void {
+    this.paywallReason = reason;
+    this.paywallMessage.textContent = this.t(this.paywallMessageKey(reason));
+    this.paywall.classList.remove('hidden');
+    this.paywallOpen = true;
+  }
+
+  private hidePaywall(): void {
+    this.paywall.classList.add('hidden');
+    this.paywallOpen = false;
+  }
+
+  private ensureSizeAllowed(): boolean {
+    if (!this.sizeBlocked) {
+      return true;
+    }
+    this.showPaywall('size');
+    return false;
+  }
+
+  private ensureLayerSlot(): boolean {
+    if (IS_PRO || this.layers.length < FREE_MAX_LAYERS) {
+      return true;
+    }
+    this.showPaywall('layers');
+    return false;
   }
 
   private buildToolButtons(): void {
@@ -667,6 +817,14 @@ export class PixelEditor {
     this.undoButton.addEventListener('click', () => this.undo());
     this.redoButton.addEventListener('click', () => this.redo());
     this.saveButton.addEventListener('click', () => this.requestSave());
+    this.saveAsButton.addEventListener('click', () => vscode.postMessage({ type: 'saveAs' }));
+    this.paywallCloseButton.addEventListener('click', () => this.hidePaywall());
+    this.paywallUpgradeButton.addEventListener('click', () => vscode.postMessage({ type: 'openPro' }));
+    this.paywall.addEventListener('pointerdown', (event) => {
+      if (event.target === this.paywall) {
+        this.hidePaywall();
+      }
+    });
     this.layerAddButton.addEventListener('click', () => this.addLayer());
     this.layerDuplicateButton.addEventListener('click', () => this.duplicateLayer());
     this.layerDeleteButton.addEventListener('click', () => this.deleteLayer());
@@ -825,6 +983,9 @@ export class PixelEditor {
     }
     this.updateStatusInfo();
     this.updateOverlayText();
+    if (this.paywallOpen) {
+      this.paywallMessage.textContent = this.t(this.paywallMessageKey(this.paywallReason));
+    }
     this.needsRender = true;
   }
 
@@ -1016,9 +1177,15 @@ export class PixelEditor {
     image.addEventListener('load', () => {
       this.setupDocument(image);
       this.resetHistory();
+      this.sizeBlocked = !IS_PRO && (this.width > FREE_MAX_SIZE || this.height > FREE_MAX_SIZE);
       this.pendingFit = true;
       this.tryFit();
       this.hideOverlay();
+      if (this.sizeBlocked) {
+        this.showPaywall('size');
+        return;
+      }
+      this.hidePaywall();
       this.showToast(this.t('toast.imageReady'));
     });
     image.addEventListener('error', () => {
@@ -1035,6 +1202,11 @@ export class PixelEditor {
     this.docCtx.imageSmoothingEnabled = false;
     this.docCtx.drawImage(image, 0, 0);
     this.setupLayers(this.docCtx.getImageData(0, 0, this.width, this.height));
+    this.initializeDocumentState();
+  }
+
+  private initializeDocumentState(): void {
+    this.sizeBlocked = false;
     this.updateHistoryBudget();
     this.strokeMask = new Uint32Array(this.width * this.height);
     this.strokeVersion = 0;
@@ -1055,8 +1227,9 @@ export class PixelEditor {
     this.imageSize.textContent = `${this.width} × ${this.height}`;
     this.resizeW.value = String(this.width);
     this.resizeH.value = String(this.height);
-    this.resizeW.max = '4096';
-    this.resizeH.max = '4096';
+    const resizeMax = IS_PRO ? '' : String(FREE_MAX_SIZE);
+    this.resizeW.max = resizeMax;
+    this.resizeH.max = resizeMax;
     this.prefs.cellW = clamp(this.prefs.cellW, 1, this.width);
     this.prefs.cellH = clamp(this.prefs.cellH, 1, this.height);
     this.prefs.frameStart = 0;
@@ -1072,6 +1245,75 @@ export class PixelEditor {
     this.needsRender = true;
     this.previewDirty = true;
     this.syncDoc();
+  }
+
+  private async loadProject(raw: string): Promise<void> {
+    this.setOverlay('loading');
+    const project = parseProjectFile(raw);
+    if (!project) {
+      this.setOverlay('error');
+      return;
+    }
+    try {
+      const images = await Promise.all(project.layers.map((layer) => decodeImage(layer.image)));
+      if (images.some((image) => image.naturalWidth !== project.width || image.naturalHeight !== project.height)) {
+        this.setOverlay('error');
+        return;
+      }
+      this.setupProject(project, images);
+      this.resetHistory();
+      this.pendingFit = true;
+      this.tryFit();
+      this.hideOverlay();
+      this.hidePaywall();
+      this.showToast(this.t('toast.imageReady'));
+    } catch (error) {
+      console.warn('No se pudo cargar el proyecto.', error);
+      this.setOverlay('error');
+    }
+  }
+
+  private setupProject(project: ProjectFileData, images: HTMLImageElement[]): void {
+    this.width = project.width;
+    this.height = project.height;
+    this.docCanvas = createCanvas(this.width, this.height);
+    this.docCtx = context2d(this.docCanvas);
+    this.docCtx.imageSmoothingEnabled = false;
+    this.layers = project.layers.map((entry, index) => {
+      const source = createCanvas(this.width, this.height);
+      const sourceCtx = context2d(source, false);
+      sourceCtx.imageSmoothingEnabled = false;
+      sourceCtx.drawImage(images[index], 0, 0);
+      const image = sourceCtx.getImageData(0, 0, this.width, this.height);
+      const canvas = createCanvas(this.width, this.height);
+      const ctx = context2d(canvas, false);
+      ctx.putImageData(image, 0, 0);
+      return {
+        id: entry.id,
+        name: entry.name,
+        image,
+        visible: entry.visible,
+        opacity: entry.opacity,
+        canvas,
+        ctx
+      };
+    });
+    this.activeLayerId = this.layers.some((layer) => layer.id === project.activeLayerId)
+      ? project.activeLayerId ?? this.layers[this.layers.length - 1].id
+      : this.layers[this.layers.length - 1].id;
+    let maxLayerId = 0;
+    for (const layer of this.layers) {
+      const match = /^layer-(\d+)$/.exec(layer.id);
+      if (match) {
+        maxLayerId = Math.max(maxLayerId, Number(match[1]));
+      }
+    }
+    this.nextLayerId = Math.max(this.layers.length, maxLayerId) + 1;
+    this.nextLayerNumber = this.layers.length + 1;
+    this.layerThumbnails.clear();
+    this.buffer = this.activeLayer()?.image ?? null;
+    this.renderLayerPanel();
+    this.initializeDocumentState();
   }
 
   private setOverlay(state: 'loading' | 'error'): void {
@@ -1282,6 +1524,11 @@ export class PixelEditor {
 
   private onPointerDown(event: PointerEvent): void {
     if (!this.buffer) {
+      return;
+    }
+    if (this.sizeBlocked) {
+      event.preventDefault();
+      this.showPaywall('size');
       return;
     }
     this.view.focus();
@@ -1552,12 +1799,36 @@ export class PixelEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    if (this.paywallOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.hidePaywall();
+        return;
+      }
+      if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      event.preventDefault();
+      return;
+    }
     const target = event.target instanceof HTMLElement ? event.target : null;
     const isField = isEditingElement(target);
     if (isField) {
       if (event.key === 'Escape' && target) {
         target.blur();
       }
+      return;
+    }
+    if (this.sizeBlocked) {
+      const blockedKey = event.key.toLowerCase();
+      if (event.key === 'Tab' || ((event.ctrlKey || event.metaKey) && blockedKey === 'w')) {
+        return;
+      }
+      event.preventDefault();
+      this.showPaywall('size');
       return;
     }
 
@@ -1567,7 +1838,11 @@ export class PixelEditor {
     if (modifier) {
       if (key === 's') {
         event.preventDefault();
-        this.requestSave();
+        if (event.shiftKey) {
+          vscode.postMessage({ type: 'saveAs' });
+        } else {
+          this.requestSave();
+        }
       }
       return;
     }
@@ -2633,7 +2908,7 @@ export class PixelEditor {
   }
 
   private cutSelection(): void {
-    if (!this.buffer) {
+    if (!this.buffer || !this.ensureSizeAllowed()) {
       return;
     }
     if (this.floating) {
@@ -2659,7 +2934,7 @@ export class PixelEditor {
   }
 
   private deleteSelection(): void {
-    if (!this.buffer) {
+    if (!this.buffer || !this.ensureSizeAllowed()) {
       return;
     }
     if (this.floating) {
@@ -2683,7 +2958,7 @@ export class PixelEditor {
   }
 
   private pasteClipboard(): void {
-    if (!this.clipboard || !this.buffer) {
+    if (!this.clipboard || !this.buffer || !this.ensureSizeAllowed() || !this.ensureLayerSlot()) {
       return;
     }
     if (this.floating) {
@@ -2943,7 +3218,7 @@ export class PixelEditor {
   }
 
   private addLayer(): void {
-    if (!this.buffer) {
+    if (!this.buffer || !this.ensureSizeAllowed() || !this.ensureLayerSlot()) {
       return;
     }
     if (this.floating) {
@@ -2962,7 +3237,7 @@ export class PixelEditor {
 
   private duplicateLayer(): void {
     const source = this.activeLayer();
-    if (!source) {
+    if (!source || !this.ensureSizeAllowed() || !this.ensureLayerSlot()) {
       return;
     }
     if (this.floating) {
@@ -2982,7 +3257,7 @@ export class PixelEditor {
   }
 
   private deleteLayer(): void {
-    if (this.layers.length <= 1) {
+    if (this.layers.length <= 1 || !this.ensureSizeAllowed()) {
       return;
     }
     const index = this.activeLayerIndex();
@@ -3005,7 +3280,7 @@ export class PixelEditor {
   private moveLayer(direction: number): void {
     const index = this.activeLayerIndex();
     const next = index + direction;
-    if (index < 0 || next < 0 || next >= this.layers.length) {
+    if (index < 0 || next < 0 || next >= this.layers.length || !this.ensureSizeAllowed()) {
       return;
     }
     if (this.floating) {
@@ -3020,7 +3295,7 @@ export class PixelEditor {
 
   private mergeLayerDown(): void {
     const index = this.activeLayerIndex();
-    if (index <= 0) {
+    if (index <= 0 || !this.ensureSizeAllowed()) {
       return;
     }
     if (this.floating) {
@@ -3052,7 +3327,7 @@ export class PixelEditor {
 
   private toggleLayerVisibility(id: string): void {
     const layer = this.layers.find((entry) => entry.id === id);
-    if (!layer) {
+    if (!layer || !this.ensureSizeAllowed()) {
       return;
     }
     if (this.floating) {
@@ -3066,7 +3341,7 @@ export class PixelEditor {
 
   private setLayerOpacity(value: number, commit: boolean): void {
     const layer = this.activeLayer();
-    if (!layer) {
+    if (!layer || !this.ensureSizeAllowed()) {
       return;
     }
     const opacity = clamp(Math.round(Number.isFinite(value) ? value : layer.opacity), 0, 100);
@@ -3281,12 +3556,35 @@ export class PixelEditor {
     this.syncDoc();
   }
 
-  private serialize(id: number): void {
-    if (!this.docCanvas) {
+  private serialize(id: number, format: ImageFormat): void {
+    if (!this.docCanvas || (format === 'passe' && !IS_PRO)) {
       vscode.postMessage({ type: 'serialized', id, dataUrl: '', historyIndex: -1 });
       return;
     }
     this.finishForSerialize();
+    if (format === 'passe') {
+      const layers = this.layers.map((layer) => {
+        this.syncLayerCanvas(layer);
+        return {
+          id: layer.id,
+          name: layer.name,
+          visible: layer.visible,
+          opacity: layer.opacity,
+          image: layer.canvas.toDataURL('image/png')
+        };
+      });
+      const project: ProjectFileData = {
+        format: 'pixel-art-project',
+        version: 1,
+        width: this.width,
+        height: this.height,
+        activeLayerId: this.activeLayerId,
+        layers
+      };
+      const dataUrl = encodeProjectDataUrl(project);
+      vscode.postMessage({ type: 'serialized', id, dataUrl, historyIndex: this.historyIndex });
+      return;
+    }
     const dataUrl = this.docCanvas.toDataURL('image/png');
     vscode.postMessage({ type: 'serialized', id, dataUrl, historyIndex: this.historyIndex });
   }
@@ -3303,8 +3601,14 @@ export class PixelEditor {
     if (!this.buffer) {
       return;
     }
-    const nextW = coerceInt(this.resizeW.value, 1, 4096, this.width);
-    const nextH = coerceInt(this.resizeH.value, 1, 4096, this.height);
+    const nextW = coerceInt(this.resizeW.value, 1, Number.MAX_SAFE_INTEGER, this.width);
+    const nextH = coerceInt(this.resizeH.value, 1, Number.MAX_SAFE_INTEGER, this.height);
+    if (!IS_PRO && (nextW > FREE_MAX_SIZE || nextH > FREE_MAX_SIZE)) {
+      this.resizeW.value = String(this.width);
+      this.resizeH.value = String(this.height);
+      this.showPaywall('size');
+      return;
+    }
     if (nextW === this.width && nextH === this.height) {
       return;
     }
@@ -3324,6 +3628,8 @@ export class PixelEditor {
     }
     this.width = nextW;
     this.height = nextH;
+    this.sizeBlocked = false;
+    this.hidePaywall();
     this.docCanvas = createCanvas(nextW, nextH);
     this.docCtx = context2d(this.docCanvas);
     this.buffer = this.activeLayer()?.image ?? null;
@@ -3357,7 +3663,7 @@ export class PixelEditor {
   }
 
   private flipImage(horizontal: boolean): void {
-    if (!this.buffer || !this.docCanvas) {
+    if (!this.buffer || !this.docCanvas || !this.ensureSizeAllowed()) {
       return;
     }
     if (this.floating) {
@@ -3390,7 +3696,7 @@ export class PixelEditor {
   }
 
   private clearImage(): void {
-    if (!this.buffer) {
+    if (!this.buffer || !this.ensureSizeAllowed()) {
       return;
     }
     if (this.floating) {

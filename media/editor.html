@@ -58,6 +58,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
         </button>
         <button id="saveBtn" class="primary-btn" data-i18n="save.label" data-i18n-title="save.title" title="Save (Ctrl+S)">Save</button>
+        <button id="saveAsBtn" data-i18n="saveAs.label" data-i18n-title="saveAs.title" title="Save As... (Ctrl+Shift+S)">Save as</button>
       </div>
     </header>
 
@@ -201,8 +202,8 @@
         <section class="panel">
           <header><h2 data-i18n="panel.image">Image</h2><span id="imageSize" class="counter">&#8212;</span></header>
           <div class="grid2">
-            <label><span data-i18n="image.width">Width</span><input id="resizeW" type="number" min="1" max="4096"></label>
-            <label><span data-i18n="image.height">Height</span><input id="resizeH" type="number" min="1" max="4096"></label>
+            <label><span data-i18n="image.width">Width</span><input id="resizeW" type="number" min="1"></label>
+            <label><span data-i18n="image.height">Height</span><input id="resizeH" type="number" min="1"></label>
           </div>
           <div class="row wrap">
             <button id="resizeApply" data-i18n="image.resize">Resize</button>
@@ -221,6 +222,22 @@
       <span id="statusInfo"></span>
       <span id="statusZoom" class="mono">100%</span>
     </footer>
+  </div>
+  <div id="paywall" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paywallTitle">
+    <div class="modal-card">
+      <h3 id="paywallTitle" data-i18n="pro.title">Upgrade to Pro</h3>
+      <p id="paywallMessage"></p>
+      <ul class="pro-features">
+        <li data-i18n="pro.featureSize">Unlimited canvas size</li>
+        <li data-i18n="pro.featureLayers">Unlimited layers</li>
+        <li data-i18n="pro.featureProjects">Editable .passe project files</li>
+      </ul>
+      <p class="pro-price" data-i18n="pro.price">Pro is a one-time $5 purchase.</p>
+      <div class="row modal-actions">
+        <button id="paywallClose" data-i18n="pro.notNow">Not now</button>
+        <button id="paywallUpgrade" class="primary-btn" data-i18n="pro.upgrade">Upgrade for $5</button>
+      </div>
+    </div>
   </div>
   <script nonce="__NONCE__" src="__SCRIPT_URI__"></script>
 </body>

@@ -3,6 +3,7 @@
 src/**
 webview/**
 dev/**
+scripts/**
 node_modules/**
 .playwright-mcp/**
 esbuild.mjs

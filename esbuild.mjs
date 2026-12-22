@@ -2,12 +2,16 @@ import * as esbuild from 'esbuild';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
+const edition = process.env.PIXELART_EDITION === 'pro' ? 'pro' : 'free';
 
 const common = {
   bundle: true,
   minify: production,
   sourcemap: production ? false : 'inline',
-  logLevel: 'info'
+  logLevel: 'info',
+  define: {
+    __PIXELART_PRO__: edition === 'pro' ? 'true' : 'false'
+  }
 };
 
 const extension = await esbuild.context({

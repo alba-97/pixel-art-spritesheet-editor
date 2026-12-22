@@ -16,24 +16,35 @@ A complete pixel art editor inside VS Code, with drawing and selection tools, un
 - 16-color palette, custom colors, and recent colors.
 - Selection with copy, cut, paste, delete, and floating-content move. Copying and cutting use the active layer, and pasting creates a new layer.
 - Photoshop-style layers with visibility, opacity, rename, duplicate, delete, reorder, and merge down.
-- Layers are for editing only. Saving flattens the visible layers into the PNG, and reopening the image starts again with one layer.
+- Layers are flattened into PNG files when saving. Pro can keep layers in editable `.passe` projects and reopen them later.
 - Undo and redo with per-document history, including layer changes.
 - Zoom (1x to 64x), panning with Space or the middle mouse button, pixel grid, and transparency background.
 - Resize and flip affect every layer. Clear empties the active layer.
 - Spritesheet mode: cell width and height, columns and rows, start and end frame, FPS, and loop playback.
 - Animation preview with a checkerboard, theme background, or solid color.
 - English and Spanish interface, with a top-bar selector and the `pixelArt.language` setting.
-- Saving through VS Code's native save flow (Ctrl+S and Save As).
+- Saving through VS Code's native save flow. `Ctrl+S` saves with the current format and `Ctrl+Shift+S` opens Save As to choose PNG or an editable `.passe` project.
+
+## Free and Pro
+
+This repository builds two editions from the same code:
+
+- **Free:** edit canvases up to 256 × 256 pixels and up to 3 layers. Saving works as PNG. Editable `.passe` projects are shown in Save As as a Pro option.
+- **Pro:** unlimited canvas size and layers, editable `.passe` project files, and PNG export. Pro is a one-time $5 purchase.
+
+In the Free edition, trying to exceed a limit or choosing `.passe` opens an upgrade message. The Pro link is configured in `src/edition.ts` (`PRO_URL`).
 
 ## Installation
 
 ### From a VSIX file
 
 ```sh
-code --install-extension pixel-art-spritesheet-editor-0.5.4.vsix
+code --install-extension pixel-art-spritesheet-editor-0.6.0.vsix
 ```
 
 You can also open the Extensions view, click the three dots, choose **Install from VSIX...**, and select the file.
+
+The Pro edition uses the same extension ID and is packaged separately as `pixel-art-spritesheet-editor-pro-0.6.0.vsix`.
 
 ### From source
 
@@ -49,8 +60,8 @@ Open this folder in VS Code and press F5 to launch the Extension Development Hos
 - PNG files open with this editor by default. To use the built-in image preview, choose **Reopen Editor With...** on the editor tab.
 - Use **Pixel Art: New Sprite** from the Command Palette to create a blank canvas.
 - Use **Pixel Art: Open Image with Editor** or the Explorer context menu to open an existing PNG.
-- Changes are marked as pending in the tab. Ctrl+S saves the original PNG.
-- **Save As** lets you export to another PNG file.
+- Changes are marked as pending in the tab. `Ctrl+S` saves using the current document format.
+- **Save as** or `Ctrl+Shift+S` opens a format menu: PNG image or editable `.passe` project. After saving, `Ctrl+S` keeps using the chosen format. In the Free edition, `.passe` asks you to upgrade to Pro.
 - If you already had another PNG association, VS Code may ask you to choose the default editor. You can change it at any time with **Reopen Editor With... → Configure Default Editor**.
 - Change the UI language with the selector in the top bar (Auto, English, or Español) or with the `pixelArt.language` setting.
 
@@ -83,7 +94,8 @@ Change the value to `pixelArt.editor`, or remove the entry to let the extension'
 - Use the eye button to show or hide a layer, the opacity slider to change the active layer's opacity, and the name field to rename it.
 - The toolbar adds, duplicates, deletes, moves, and merges layers. Deleting the last remaining layer is disabled.
 - Copy and cut always read the active layer. Paste creates a new **Pasted** layer above it.
-- Layers are not stored in the PNG. **Save** writes the visible layers flattened together, and reopening the file gives a single layer again.
+- Layers are not stored in the PNG. Saving to PNG writes the visible layers flattened together, and reopening the PNG gives a single layer again.
+- Pro can save and reopen `.passe` project files with all layers, names, visibility, opacity, and the active layer preserved. The Free edition allows up to 3 layers; Pro has no layer limit.
 
 ### Modifiers
 
@@ -140,6 +152,8 @@ Keyboard shortcuts are handled by the editor when the canvas has keyboard focus.
 | Fit to window | `0` |
 | Zoom to 100% | `1` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
+| Save | `Ctrl+S` |
+| Save as | `Ctrl+Shift+S` |
 | Copy / cut / paste | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
 | Select all / deselect | `Ctrl+A` / `Ctrl+D` |
 | Delete selection | `Del` |
@@ -152,9 +166,10 @@ On macOS, use `Cmd` instead of `Ctrl`.
 
 ## Format and limitations
 
-- The editor works with PNG files and saves lossless PNGs.
-- Maximum canvas size: 4096 × 4096.
-- Layers are temporary and are flattened when the image is saved. There is no onion skin.
+- The editor works with lossless PNG files and, in Pro, `.passe` editable projects.
+- Free canvas limit: 256 × 256 pixels. Pro has no fixed 4096 × 4096 limit.
+- Free layer limit: 3 layers. Pro supports unlimited layers.
+- PNG saving flattens visible layers. `.passe` projects keep layers, visibility, opacity, names, and the active layer. There is no onion skin.
 - The clipboard is internal to the editor: copy and paste work within the same image.
 - History is kept in memory while the editor is open.
 - If you undo back to the saved state, VS Code may still show the tab as modified. Save once to clear it; the file contents do not change.

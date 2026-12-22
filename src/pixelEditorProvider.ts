@@ -1,31 +1,30 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
+import { IS_PRO } from './edition';
 import { hostStrings } from './hostStrings';
+import { openProPage, promptUpgrade } from './pro';
 import type { EditorAction, HostMessage, ImageFormat, LanguageInfo, UILanguage } from './protocol';
 import { isLanguagePreference, parseWebviewMessage } from './protocol';
 
 export const VIEW_TYPE = 'pixelArt.editor';
 
-const MIME_BY_FORMAT: Record<ImageFormat, string> = {
-  png: 'image/png'
-};
-
 function formatForUri(uri: vscode.Uri): ImageFormat {
   const extension = uri.path.toLowerCase().split('.').pop();
-  if (extension === 'png') {
-    return 'png';
+  if (extension === 'passe') {
+    return 'passe';
   }
   return 'png';
 }
 
-function bytesToDataUrl(bytes: Uint8Array, format: ImageFormat): string {
-  return `data:${MIME_BY_FORMAT[format]};base64,${Buffer.from(bytes).toString('base64')}`;
+function bytesToDataUrl(bytes: Uint8Array): string {
+  return `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`;
 }
 
-function dataUrlToBytes(dataUrl: string): Uint8Array {
+function dataUrlToBytes(dataUrl: string, format: ImageFormat): Uint8Array {
   const marker = ';base64,';
   const index = dataUrl.indexOf(marker);
-  if (index < 0 || !dataUrl.startsWith('data:image/png')) {
+  const prefix = format === 'passe' ? 'data:application/json' : 'data:image/png';
+  if (index < 0 || !dataUrl.startsWith(prefix)) {
     throw new Error(hostStrings().invalidImage);
   }
   const buffer = Buffer.from(dataUrl.slice(index + marker.length), 'base64');
@@ -33,6 +32,11 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
     throw new Error(hostStrings().emptyImage);
   }
   return new Uint8Array(buffer);
+}
+
+function defaultSaveUri(uri: vscode.Uri, format: ImageFormat): vscode.Uri {
+  const path = uri.path.replace(/\.[^/.]+$/, '');
+  return uri.with({ path: `${path}.${format}` });
 }
 
 function fileNameFor(uri: vscode.Uri): string {
@@ -93,46 +97,54 @@ export class PixelDocument implements vscode.CustomDocument {
   }
 
   sendInit(info: LanguageInfo): void {
-    this.post({
-      type: 'init',
-      dataUrl: bytesToDataUrl(this.bytes, formatForUri(this.uri)),
-      fileName: fileNameFor(this.uri),
-      format: formatForUri(this.uri),
-      ...info
-    });
+    this.sendDocument('init', info);
   }
 
   sendReload(info: LanguageInfo): void {
-    this.post({
-      type: 'load',
-      dataUrl: bytesToDataUrl(this.bytes, formatForUri(this.uri)),
+    this.sendDocument('load', info);
+  }
+
+  private sendDocument(type: 'init' | 'load', info: LanguageInfo): void {
+    const format = formatForUri(this.uri);
+    const base = {
+      type,
       fileName: fileNameFor(this.uri),
-      format: formatForUri(this.uri),
+      format,
       ...info
-    });
+    };
+    if (format === 'passe') {
+      this.post({ ...base, project: Buffer.from(this.bytes).toString('utf8') });
+      return;
+    }
+    this.post({ ...base, dataUrl: bytesToDataUrl(this.bytes) });
   }
 
   setBytes(bytes: Uint8Array): void {
     this.bytes = bytes;
   }
 
-  async serialize(): Promise<SerializedImage> {
+  async serialize(formatOverride?: ImageFormat, updateBytes = true): Promise<SerializedImage> {
     if (!this.panel) {
       return { bytes: this.bytes, historyIndex: -1 };
     }
+    const format = formatOverride ?? formatForUri(this.uri);
+    if (format === 'passe' && !IS_PRO) {
+      throw new Error(hostStrings().proRequiredForProject);
+    }
     const id = this.nextSerializeId;
     this.nextSerializeId += 1;
-    const format = formatForUri(this.uri);
     const response = await new Promise<SerializeResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(hostStrings().editorTimeout));
-      }, 20000);
+      }, 60000);
       this.pending.set(id, { resolve, reject, timer });
       void this.panel?.webview.postMessage({ type: 'serialize', id, format } satisfies HostMessage);
     });
-    const bytes = dataUrlToBytes(response.dataUrl);
-    this.bytes = bytes;
+    const bytes = dataUrlToBytes(response.dataUrl, format);
+    if (updateBytes) {
+      this.bytes = bytes;
+    }
     return { bytes, historyIndex: response.historyIndex };
   }
 
@@ -165,6 +177,8 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
 
   private template: string | undefined;
   private activePanel: vscode.WebviewPanel | undefined;
+  private activeDocument: PixelDocument | undefined;
+  private saveAsDialogOpen = false;
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -177,6 +191,73 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
 
   triggerAction(action: EditorAction): void {
     void this.activePanel?.webview.postMessage({ type: 'action', action } satisfies HostMessage);
+  }
+
+  async saveAs(): Promise<void> {
+    if (this.saveAsDialogOpen) {
+      return;
+    }
+    this.saveAsDialogOpen = true;
+    try {
+      await this.saveAsInternal();
+    } finally {
+      this.saveAsDialogOpen = false;
+    }
+  }
+
+  private async saveAsInternal(): Promise<void> {
+    const document = this.activeDocument;
+    if (!document) {
+      return;
+    }
+    const strings = hostStrings();
+    const currentFormat = formatForUri(document.uri);
+    const items: Array<vscode.QuickPickItem & { format: ImageFormat }> = [
+      {
+        label: strings.pngFormatLabel,
+        format: 'png'
+      },
+      {
+        label: strings.projectFormatLabel,
+        description: IS_PRO ? undefined : strings.proOnly,
+        format: 'passe'
+      }
+    ];
+    const choice = await vscode.window.showQuickPick(items, {
+      title: strings.saveAsTitle,
+      placeHolder: strings.saveAsPlaceholder
+    });
+    if (!choice) {
+      return;
+    }
+    if (choice.format === 'passe' && !IS_PRO) {
+      await promptUpgrade(strings.proRequiredForProject);
+      return;
+    }
+    if (choice.format === currentFormat) {
+      await vscode.commands.executeCommand('workbench.action.files.saveAs');
+      return;
+    }
+    const filters =
+      choice.format === 'passe'
+        ? { [strings.projectFilter]: ['passe'] }
+        : { [strings.pngFilter]: ['png'] };
+    const destination = await vscode.window.showSaveDialog({
+      title: strings.saveAsTitle,
+      defaultUri: defaultSaveUri(document.uri, choice.format),
+      filters
+    });
+    if (!destination) {
+      return;
+    }
+    try {
+      const result = await document.serialize(choice.format, false);
+      await vscode.workspace.fs.writeFile(destination, result.bytes);
+      await vscode.commands.executeCommand('vscode.openWith', destination, VIEW_TYPE);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void vscode.window.showErrorMessage(`${strings.saveFailed}: ${message}`);
+    }
   }
 
   private getLanguageInfo(): LanguageInfo {
@@ -251,6 +332,12 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
         case 'save':
           await vscode.commands.executeCommand('workbench.action.files.save');
           break;
+        case 'saveAs':
+          await this.saveAs();
+          break;
+        case 'openPro':
+          await openProPage();
+          break;
       }
     });
 
@@ -262,9 +349,11 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
 
     document.attach(panel);
     this.activePanel = panel;
+    this.activeDocument = document;
     panel.onDidChangeViewState((event) => {
       if (event.webviewPanel.active) {
         this.activePanel = panel;
+        this.activeDocument = document;
       }
     });
     panel.webview.html = await this.buildHtml(panel.webview);
@@ -275,6 +364,9 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
       document.detach(panel);
       if (this.activePanel === panel) {
         this.activePanel = undefined;
+      }
+      if (this.activeDocument === document) {
+        this.activeDocument = undefined;
       }
     });
   }
@@ -289,7 +381,8 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
 
   private async write(document: PixelDocument, destination: vscode.Uri): Promise<void> {
     try {
-      const result = await document.serialize();
+      const format = formatForUri(destination);
+      const result = await document.serialize(format);
       await vscode.workspace.fs.writeFile(destination, result.bytes);
       document.setBytes(result.bytes);
       document.post({ type: 'saved', historyIndex: result.historyIndex });

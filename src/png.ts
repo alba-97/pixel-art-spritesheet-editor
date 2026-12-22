@@ -34,8 +34,8 @@ function chunk(type: string, data: Buffer): Buffer {
 }
 
 export function createBlankPng(width: number, height: number): Uint8Array {
-  const w = Math.max(1, Math.min(4096, Math.round(width)));
-  const h = Math.max(1, Math.min(4096, Math.round(height)));
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
 
   const header = Buffer.alloc(13);
   header.writeUInt32BE(w, 0);

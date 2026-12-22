@@ -1,4 +1,4 @@
-export type ImageFormat = 'png';
+export type ImageFormat = 'png' | 'passe';
 
 export type UILanguage = 'en' | 'es';
 export type LanguagePreference = 'auto' | UILanguage;
@@ -11,14 +11,16 @@ export interface LanguageInfo {
 
 export interface InitMessage extends LanguageInfo {
   type: 'init';
-  dataUrl: string;
+  dataUrl?: string;
+  project?: string;
   fileName: string;
   format: ImageFormat;
 }
 
 export interface LoadMessage extends LanguageInfo {
   type: 'load';
-  dataUrl: string;
+  dataUrl?: string;
+  project?: string;
   fileName: string;
   format: ImageFormat;
 }
@@ -86,6 +88,14 @@ export interface SaveRequestMessage {
   type: 'save';
 }
 
+export interface SaveAsRequestMessage {
+  type: 'saveAs';
+}
+
+export interface OpenProMessage {
+  type: 'openPro';
+}
+
 export interface FocusStateMessage {
   type: 'focusState';
   focused: boolean;
@@ -102,6 +112,8 @@ export type WebviewMessage =
   | DirtyMessage
   | SerializedMessage
   | SaveRequestMessage
+  | SaveAsRequestMessage
+  | OpenProMessage
   | SetLanguageMessage
   | FocusStateMessage;
 
@@ -126,6 +138,10 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
       return { type: 'ready' };
     case 'save':
       return { type: 'save' };
+    case 'saveAs':
+      return { type: 'saveAs' };
+    case 'openPro':
+      return { type: 'openPro' };
     case 'dirty':
       return typeof value.dirty === 'boolean'
         ? { type: 'dirty', dirty: value.dirty }
@@ -163,17 +179,22 @@ export function isHostMessage(value: unknown): value is HostMessage {
   }
   switch (value.type) {
     case 'init':
-    case 'load':
-      return (
-        typeof value.dataUrl === 'string' &&
-        typeof value.fileName === 'string' &&
-        value.format === 'png' &&
-        hasLanguageInfo(value)
-      );
+    case 'load': {
+      if (typeof value.fileName !== 'string' || !hasLanguageInfo(value)) {
+        return false;
+      }
+      if (value.format === 'png') {
+        return typeof value.dataUrl === 'string';
+      }
+      if (value.format === 'passe') {
+        return typeof value.project === 'string';
+      }
+      return false;
+    }
     case 'language':
       return hasLanguageInfo(value);
     case 'serialize':
-      return typeof value.id === 'number' && value.format === 'png';
+      return typeof value.id === 'number' && (value.format === 'png' || value.format === 'passe');
     case 'saved':
       return typeof value.historyIndex === 'number';
     case 'saveError':

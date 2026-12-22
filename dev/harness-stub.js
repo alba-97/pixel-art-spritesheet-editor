@@ -3,12 +3,26 @@ const systemLanguage = 'en';
 let preference = params.get('lang') === 'es' || params.get('lang') === 'en' ? params.get('lang') : 'auto';
 let language = preference === 'auto' ? systemLanguage : preference;
 
+let saveFormat = 'png';
+
 function languageInfo() {
   return { language, preference, systemLanguage };
 }
 
 window.__sendAction = (action) => {
   window.postMessage({ type: 'action', action }, '*');
+};
+
+window.__setSaveFormat = (format) => {
+  saveFormat = format;
+};
+
+window.__loadProject = (project, fileName = 'project.passe') => {
+  window.postMessage({ type: 'load', project, fileName, format: 'passe', ...languageInfo() }, '*');
+};
+
+window.__loadPng = (dataUrl, fileName = 'image.png') => {
+  window.postMessage({ type: 'load', dataUrl, fileName, format: 'png', ...languageInfo() }, '*');
 };
 
 const cell = 16;
@@ -101,7 +115,7 @@ window.acquireVsCodeApi = () => ({
     if (message.type === 'ready') {
       window.setTimeout(postInit, 80);
     } else if (message.type === 'save') {
-      window.setTimeout(() => window.postMessage({ type: 'serialize', id: 1, format: 'png' }, '*'), 30);
+      window.setTimeout(() => window.postMessage({ type: 'serialize', id: 1, format: saveFormat }, '*'), 30);
     } else if (message.type === 'serialized') {
       window.__serialized = message.dataUrl;
       window.setTimeout(() => window.postMessage({ type: 'saved', historyIndex: message.historyIndex }, '*'), 30);

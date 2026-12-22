@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- Split the extension into Free and Pro builds from the same codebase.
+- Free edition limits canvases to 256 × 256 and layers to 3, with upgrade messages.
+- Pro removes the layer and canvas limits, including the old 4096 × 4096 cap.
+- Added editable `.passe` project files with layers, visibility, opacity, names, and active layer.
+- Added Save As format selection between PNG and `.passe`. `Ctrl+S` repeats the current format and `Ctrl+Shift+S` opens the format menu.
+- In Free, `.passe` is shown as a Pro option and opens the $5 upgrade message.
+- Publisher changed to `albatools` (`albatools.pixel-art-spritesheet-editor`).
+
 ## 0.5.4
 
 - The Marketplace package now uses a dedicated README without the development and project-structure sections.

@@ -9,6 +9,7 @@
   "command.paste.title": "Paste",
   "command.selectAll.title": "Select All",
   "command.deselect.title": "Deselect",
+  "command.saveAs.title": "Save As...",
   "config.language.description": "Language of the editor interface. Auto uses Spanish when VS Code is in Spanish; any other language uses English.",
   "config.language.auto": "Auto: follow the VS Code display language",
   "config.language.en": "English",

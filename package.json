@@ -2,8 +2,8 @@
   "name": "pixel-art-spritesheet-editor",
   "displayName": "Pixel Art & Spritesheet Editor",
   "description": "%description%",
-  "version": "0.5.4",
-  "publisher": "basilio",
+  "version": "0.6.0",
+  "publisher": "albatools",
   "author": "Basilio",
   "license": "MIT",
   "repository": {
@@ -54,7 +54,8 @@
     },
     "configurationDefaults": {
       "workbench.editorAssociations": {
-        "*.png": "pixelArt.editor"
+        "*.png": "pixelArt.editor",
+        "*.passe": "pixelArt.editor"
       }
     },
     "customEditors": [
@@ -64,6 +65,9 @@
         "selector": [
           {
             "filenamePattern": "*.png"
+          },
+          {
+            "filenamePattern": "*.passe"
           }
         ],
         "priority": "default"
@@ -114,13 +118,18 @@
         "command": "pixelArt.deselect",
         "title": "%command.deselect.title%",
         "category": "Pixel Art"
+      },
+      {
+        "command": "pixelArt.saveAs",
+        "title": "%command.saveAs.title%",
+        "category": "Pixel Art"
       }
     ],
     "menus": {
       "explorer/context": [
         {
           "command": "pixelArt.openWith",
-          "when": "resourceExtname == .png",
+          "when": "resourceExtname == .png || resourceExtname == .passe",
           "group": "navigation@30"
         },
         {
@@ -157,6 +166,10 @@
         {
           "command": "pixelArt.deselect",
           "when": "activeCustomEditorId == 'pixelArt.editor' && pixelArt.focused && !pixelArt.editingText"
+        },
+        {
+          "command": "pixelArt.saveAs",
+          "when": "activeCustomEditorId == 'pixelArt.editor'"
         }
       ]
     },
@@ -208,6 +221,12 @@
         "key": "ctrl+d",
         "mac": "cmd+d",
         "when": "activeCustomEditorId == 'pixelArt.editor' && pixelArt.focused && !pixelArt.editingText"
+      },
+      {
+        "command": "pixelArt.saveAs",
+        "key": "ctrl+shift+s",
+        "mac": "cmd+shift+s",
+        "when": "activeCustomEditorId == 'pixelArt.editor'"
       }
     ]
   },
@@ -217,7 +236,9 @@
     "devbuild": "node esbuild.mjs",
     "typecheck": "tsc --noEmit",
     "harness": "node dev/build-harness.mjs",
-    "package": "npm run build && vsce package --no-dependencies --readme-path README.marketplace.md",
+    "package": "node scripts/package.mjs free",
+    "package:free": "node scripts/package.mjs free",
+    "package:pro": "node scripts/package.mjs pro",
     "publish": "npm run build && vsce publish --no-dependencies --readme-path README.marketplace.md"
   },
   "devDependencies": {

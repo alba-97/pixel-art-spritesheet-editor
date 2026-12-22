@@ -1,12 +1,14 @@
 import * as vscode from 'vscode';
 import { homedir } from 'node:os';
+import { FREE_MAX_SIZE, IS_PRO } from './edition';
 import { hostStrings } from './hostStrings';
 import { PixelEditorProvider, VIEW_TYPE } from './pixelEditorProvider';
 import { createBlankPng } from './png';
+import { promptUpgrade } from './pro';
 
 function validateDimension(value: string): string | undefined {
   const size = Number(value);
-  if (!Number.isInteger(size) || size < 1 || size > 4096) {
+  if (!Number.isInteger(size) || size < 1) {
     return hostStrings().invalidDimension;
   }
   return undefined;
@@ -31,6 +33,13 @@ async function newSprite(): Promise<void> {
     validateInput: validateDimension
   });
   if (heightText === undefined) {
+    return;
+  }
+
+  const requestedWidth = Number(widthText);
+  const requestedHeight = Number(heightText);
+  if (!IS_PRO && (requestedWidth > FREE_MAX_SIZE || requestedHeight > FREE_MAX_SIZE)) {
+    await promptUpgrade(strings.freeDimensionLimit);
     return;
   }
 
@@ -65,7 +74,10 @@ async function openWithPixelEditor(resource?: vscode.Uri): Promise<void> {
     const selection = await vscode.window.showOpenDialog({
       title: strings.openImageTitle,
       canSelectMany: false,
-      filters: { [strings.pngFilter]: ['png'] }
+      filters: {
+        [strings.pngFilter]: ['png'],
+        [strings.projectFilter]: ['passe']
+      }
     });
     uri = selection?.[0];
   }
@@ -87,6 +99,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pixelArt.paste', () => provider.triggerAction('paste')),
     vscode.commands.registerCommand('pixelArt.selectAll', () => provider.triggerAction('selectAll')),
     vscode.commands.registerCommand('pixelArt.deselect', () => provider.triggerAction('deselect')),
+    vscode.commands.registerCommand('pixelArt.saveAs', () => provider.saveAs()),
     vscode.commands.registerCommand('pixelArt.newSprite', newSprite),
     vscode.commands.registerCommand('pixelArt.openWith', openWithPixelEditor)
   );
