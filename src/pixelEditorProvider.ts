@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
-import { IS_PRO } from './edition';
 import { hostStrings } from './hostStrings';
+import type { LicenseService } from './license';
 import { openProPage, promptUpgrade } from './pro';
 import type { EditorAction, HostMessage, ImageFormat, LanguageInfo, UILanguage } from './protocol';
 import { isLanguagePreference, parseWebviewMessage } from './protocol';
@@ -96,20 +96,21 @@ export class PixelDocument implements vscode.CustomDocument {
     void this.panel?.webview.postMessage(message);
   }
 
-  sendInit(info: LanguageInfo): void {
-    this.sendDocument('init', info);
+  sendInit(info: LanguageInfo, pro: boolean): void {
+    this.sendDocument('init', info, pro);
   }
 
-  sendReload(info: LanguageInfo): void {
-    this.sendDocument('load', info);
+  sendReload(info: LanguageInfo, pro: boolean): void {
+    this.sendDocument('load', info, pro);
   }
 
-  private sendDocument(type: 'init' | 'load', info: LanguageInfo): void {
+  private sendDocument(type: 'init' | 'load', info: LanguageInfo, pro: boolean): void {
     const format = formatForUri(this.uri);
     const base = {
       type,
       fileName: fileNameFor(this.uri),
       format,
+      pro,
       ...info
     };
     if (format === 'passe') {
@@ -123,12 +124,12 @@ export class PixelDocument implements vscode.CustomDocument {
     this.bytes = bytes;
   }
 
-  async serialize(formatOverride?: ImageFormat, updateBytes = true): Promise<SerializedImage> {
+  async serialize(formatOverride?: ImageFormat, updateBytes = true, pro = false): Promise<SerializedImage> {
     if (!this.panel) {
       return { bytes: this.bytes, historyIndex: -1 };
     }
     const format = formatOverride ?? formatForUri(this.uri);
-    if (format === 'passe' && !IS_PRO) {
+    if (format === 'passe' && !pro) {
       throw new Error(hostStrings().proRequiredForProject);
     }
     const id = this.nextSerializeId;
@@ -179,14 +180,34 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
   private activePanel: vscode.WebviewPanel | undefined;
   private activeDocument: PixelDocument | undefined;
   private saveAsDialogOpen = false;
+  private readonly panels = new Set<vscode.WebviewPanel>();
 
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly license: LicenseService
+  ) {}
 
   register(): vscode.Disposable {
     return vscode.window.registerCustomEditorProvider(VIEW_TYPE, this, {
       webviewOptions: { retainContextWhenHidden: true },
       supportsMultipleEditorsPerDocument: false
     });
+  }
+
+  private isPro(): boolean {
+    return this.license.current.active;
+  }
+
+  broadcastLicense(): void {
+    const status = this.license.current;
+    const message: HostMessage = {
+      type: 'license',
+      active: status.active,
+      email: status.email
+    };
+    for (const panel of this.panels) {
+      void panel.webview.postMessage(message);
+    }
   }
 
   triggerAction(action: EditorAction): void {
@@ -219,7 +240,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
       },
       {
         label: strings.projectFormatLabel,
-        description: IS_PRO ? undefined : strings.proOnly,
+        description: this.isPro() ? undefined : strings.proOnly,
         format: 'passe'
       }
     ];
@@ -230,7 +251,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
     if (!choice) {
       return;
     }
-    if (choice.format === 'passe' && !IS_PRO) {
+    if (choice.format === 'passe' && !this.isPro()) {
       await promptUpgrade(strings.proRequiredForProject);
       return;
     }
@@ -251,7 +272,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
       return;
     }
     try {
-      const result = await document.serialize(choice.format, false);
+      const result = await document.serialize(choice.format, false, this.isPro());
       await vscode.workspace.fs.writeFile(destination, result.bytes);
       await vscode.commands.executeCommand('vscode.openWith', destination, VIEW_TYPE);
     } catch (error) {
@@ -305,7 +326,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
       }
       switch (message.type) {
         case 'ready':
-          document.sendInit(this.getLanguageInfo());
+          document.sendInit(this.getLanguageInfo(), this.isPro());
           break;
         case 'dirty':
           if (message.dirty) {
@@ -338,6 +359,15 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
         case 'openPro':
           await openProPage();
           break;
+        case 'activateLicense': {
+          const result = await this.license.activate(message.key);
+          document.post({
+            type: 'licenseResult',
+            success: result.success,
+            message: result.message
+          });
+          break;
+        }
       }
     });
 
@@ -348,6 +378,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
     });
 
     document.attach(panel);
+    this.panels.add(panel);
     this.activePanel = panel;
     this.activeDocument = document;
     panel.onDidChangeViewState((event) => {
@@ -362,6 +393,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
       subscription.dispose();
       languageSubscription.dispose();
       document.detach(panel);
+      this.panels.delete(panel);
       if (this.activePanel === panel) {
         this.activePanel = undefined;
       }
@@ -382,7 +414,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
   private async write(document: PixelDocument, destination: vscode.Uri): Promise<void> {
     try {
       const format = formatForUri(destination);
-      const result = await document.serialize(format);
+      const result = await document.serialize(format, true, this.isPro());
       await vscode.workspace.fs.writeFile(destination, result.bytes);
       document.setBytes(result.bytes);
       document.post({ type: 'saved', historyIndex: result.historyIndex });
@@ -397,7 +429,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
   async revertCustomDocument(document: PixelDocument): Promise<void> {
     const bytes = await vscode.workspace.fs.readFile(document.uri);
     document.setBytes(bytes);
-    document.sendReload(this.getLanguageInfo());
+    document.sendReload(this.getLanguageInfo(), this.isPro());
   }
 
   async backupCustomDocument(
@@ -406,7 +438,7 @@ export class PixelEditorProvider implements vscode.CustomEditorProvider<PixelDoc
   ): Promise<vscode.CustomDocumentBackup> {
     const destination = context.destination;
     try {
-      const result = await document.serialize();
+      const result = await document.serialize(undefined, true, this.isPro());
       await vscode.workspace.fs.writeFile(destination, result.bytes);
       document.setBytes(result.bytes);
     } catch (error) {

@@ -10,6 +10,8 @@
   "command.selectAll.title": "Seleccionar todo",
   "command.deselect.title": "Deseleccionar",
   "command.saveAs.title": "Guardar como...",
+  "command.enterLicense.title": "Ingresar licencia Pro...",
+  "command.removeLicense.title": "Eliminar licencia Pro",
   "config.language.description": "Idioma de la interfaz del editor. Automático usa español cuando VS Code está en español; cualquier otro idioma usa inglés.",
   "config.language.auto": "Automático: seguir el idioma de VS Code",
   "config.language.en": "Inglés",

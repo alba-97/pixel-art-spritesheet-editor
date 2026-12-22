@@ -11,8 +11,13 @@ export async function openProPage(): Promise<void> {
 }
 
 export async function promptUpgrade(message: string): Promise<void> {
-  const choice = await vscode.window.showWarningMessage(message, hostStrings().upgradeToPro);
-  if (choice) {
+  const strings = hostStrings();
+  const choice = await vscode.window.showWarningMessage(message, strings.enterLicense, strings.buyPro);
+  if (choice === strings.enterLicense) {
+    await vscode.commands.executeCommand('pixelArt.enterLicense');
+    return;
+  }
+  if (choice === strings.buyPro) {
     await openProPage();
   }
 }

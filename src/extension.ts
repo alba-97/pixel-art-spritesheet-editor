@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { homedir } from 'node:os';
-import { FREE_MAX_SIZE, IS_PRO } from './edition';
+import { FREE_MAX_SIZE } from './edition';
 import { hostStrings } from './hostStrings';
+import { LicenseService } from './license';
 import { PixelEditorProvider, VIEW_TYPE } from './pixelEditorProvider';
 import { createBlankPng } from './png';
 import { promptUpgrade } from './pro';
@@ -14,7 +15,7 @@ function validateDimension(value: string): string | undefined {
   return undefined;
 }
 
-async function newSprite(): Promise<void> {
+async function newSprite(isPro: boolean): Promise<void> {
   const strings = hostStrings();
   const widthText = await vscode.window.showInputBox({
     title: strings.newSpriteTitle,
@@ -38,7 +39,7 @@ async function newSprite(): Promise<void> {
 
   const requestedWidth = Number(widthText);
   const requestedHeight = Number(heightText);
-  if (!IS_PRO && (requestedWidth > FREE_MAX_SIZE || requestedHeight > FREE_MAX_SIZE)) {
+  if (!isPro && (requestedWidth > FREE_MAX_SIZE || requestedHeight > FREE_MAX_SIZE)) {
     await promptUpgrade(strings.freeDimensionLimit);
     return;
   }
@@ -87,11 +88,15 @@ async function openWithPixelEditor(resource?: vscode.Uri): Promise<void> {
   await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
 }
 
-export function activate(context: vscode.ExtensionContext): void {
-  const provider = new PixelEditorProvider(context);
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const license = new LicenseService(context);
+  await license.initialize();
+  const provider = new PixelEditorProvider(context, license);
   context.subscriptions.push(
+    license,
     provider.register(),
     provider,
+    license.onDidChange(() => provider.broadcastLicense()),
     vscode.commands.registerCommand('pixelArt.undo', () => provider.triggerAction('undo')),
     vscode.commands.registerCommand('pixelArt.redo', () => provider.triggerAction('redo')),
     vscode.commands.registerCommand('pixelArt.copy', () => provider.triggerAction('copy')),
@@ -100,8 +105,38 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pixelArt.selectAll', () => provider.triggerAction('selectAll')),
     vscode.commands.registerCommand('pixelArt.deselect', () => provider.triggerAction('deselect')),
     vscode.commands.registerCommand('pixelArt.saveAs', () => provider.saveAs()),
-    vscode.commands.registerCommand('pixelArt.newSprite', newSprite),
-    vscode.commands.registerCommand('pixelArt.openWith', openWithPixelEditor)
+    vscode.commands.registerCommand('pixelArt.newSprite', () => newSprite(license.current.active)),
+    vscode.commands.registerCommand('pixelArt.openWith', openWithPixelEditor),
+    vscode.commands.registerCommand('pixelArt.enterLicense', async () => {
+      const strings = hostStrings();
+      const key = await vscode.window.showInputBox({
+        title: strings.licenseTitle,
+        prompt: strings.licensePrompt,
+        ignoreFocusOut: true
+      });
+      if (key === undefined) {
+        return;
+      }
+      const result = await license.activate(key);
+      if (result.success) {
+        void vscode.window.showInformationMessage(strings.licenseActivated);
+      } else {
+        void vscode.window.showErrorMessage(result.message ?? strings.licenseInvalid);
+      }
+    }),
+    vscode.commands.registerCommand('pixelArt.removeLicense', async () => {
+      const strings = hostStrings();
+      const choice = await vscode.window.showWarningMessage(
+        strings.licenseRemoveConfirm,
+        { modal: true },
+        strings.removeLicense
+      );
+      if (choice !== strings.removeLicense) {
+        return;
+      }
+      await license.deactivate();
+      void vscode.window.showInformationMessage(strings.licenseDeactivated);
+    })
   );
 }
 

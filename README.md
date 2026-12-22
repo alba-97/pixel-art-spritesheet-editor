@@ -25,26 +25,28 @@ A complete pixel art editor inside VS Code, with drawing and selection tools, un
 - English and Spanish interface, with a top-bar selector and the `pixelArt.language` setting.
 - Saving through VS Code's native save flow. `Ctrl+S` saves with the current format and `Ctrl+Shift+S` opens Save As to choose PNG or an editable `.passe` project.
 
-## Free and Pro
+## Free and Pro license
 
-This repository builds two editions from the same code:
+The extension is free by default and Pro is unlocked with a license in the same VSIX:
 
 - **Free:** edit canvases up to 512 × 512 pixels and up to 5 layers. Saving works as PNG. Editable `.passe` projects are shown in Save As as a Pro option.
-- **Pro:** unlimited canvas size and layers, editable `.passe` project files, and PNG export. Pro is a one-time $5 purchase.
+- **Pro:** unlimited canvas size and layers, editable `.passe` project files, and PNG export. Pro is a one-time $5 purchase on [Gumroad](https://albatools.gumroad.com/l/pixel-art-spritesheet-editor).
 
-In the Free edition, trying to exceed a limit or choosing `.passe` opens an upgrade message with a link to get Pro.
+Trying to exceed a Free limit or choosing `.passe` opens the Pro dialog, where you can buy a license or paste an existing license key. Pro licenses are verified with Gumroad and saved in VS Code's secure secret storage.
+
+You can also run **Pixel Art: Enter Pro License...** or **Pixel Art: Remove Pro License** from the Command Palette.
 
 ## Installation
 
 ### From a VSIX file
 
 ```sh
-code --install-extension pixel-art-spritesheet-editor-0.6.0.vsix
+code --install-extension pixel-art-spritesheet-editor-0.7.0.vsix
 ```
 
 You can also open the Extensions view, click the three dots, choose **Install from VSIX...**, and select the file.
 
-The Pro edition uses the same extension ID and is packaged separately as `pixel-art-spritesheet-editor-pro-0.6.0.vsix`.
+The same VSIX includes both Free and Pro. Pro is unlocked by entering a Gumroad license key; there is no separate Pro package.
 
 ### From source
 
@@ -61,7 +63,8 @@ Open this folder in VS Code and press F5 to launch the Extension Development Hos
 - Use **Pixel Art: New Sprite** from the Command Palette to create a blank canvas.
 - Use **Pixel Art: Open Image with Editor** or the Explorer context menu to open an existing PNG.
 - Changes are marked as pending in the tab. `Ctrl+S` saves using the current document format.
-- **Save as** or `Ctrl+Shift+S` opens a format menu: PNG image or editable `.passe` project. After saving, `Ctrl+S` keeps using the chosen format. In the Free edition, `.passe` asks you to upgrade to Pro.
+- **Save as** or `Ctrl+Shift+S` opens a format menu: PNG image or editable `.passe` project. After saving, `Ctrl+S` keeps using the chosen format. Without a Pro license, `.passe` asks you to upgrade to Pro.
+- Use **Pixel Art: Enter Pro License...** from the Command Palette or the Pro dialog to activate a Gumroad license key.
 - If you already had another PNG association, VS Code may ask you to choose the default editor. You can change it at any time with **Reopen Editor With... → Configure Default Editor**.
 - Change the UI language with the selector in the top bar (Auto, English, or Español) or with the `pixelArt.language` setting.
 
@@ -95,7 +98,7 @@ Change the value to `pixelArt.editor`, or remove the entry to let the extension'
 - The toolbar adds, duplicates, deletes, moves, and merges layers. Deleting the last remaining layer is disabled.
 - Copy and cut always read the active layer. Paste creates a new **Pasted** layer above it.
 - Layers are not stored in the PNG. Saving to PNG writes the visible layers flattened together, and reopening the PNG gives a single layer again.
-- Pro can save and reopen `.passe` project files with all layers, names, visibility, opacity, and the active layer preserved. The Free edition allows up to 5 layers; Pro has no layer limit.
+- With a Pro license, you can save and reopen `.passe` project files with all layers, names, visibility, opacity, and the active layer preserved. Without a license, the editor allows up to 5 layers; Pro has no layer limit.
 
 ### Modifiers
 
@@ -166,9 +169,10 @@ On macOS, use `Cmd` instead of `Ctrl`.
 
 ## Format and limitations
 
-- The editor works with lossless PNG files and, in Pro, `.passe` editable projects.
+- The editor works with lossless PNG files and, with a Pro license, `.passe` editable projects.
 - Free canvas limit: 512 × 512 pixels. Pro has no fixed 4096 × 4096 limit.
 - Free layer limit: 5 layers. Pro supports unlimited layers.
+- Pro licenses are verified online with Gumroad and cached for offline use; a successful verification is required for the first activation.
 - PNG saving flattens visible layers. `.passe` projects keep layers, visibility, opacity, names, and the active layer. There is no onion skin.
 - The clipboard is internal to the editor: copy and paste work within the same image.
 - History is kept in memory while the editor is open.
@@ -183,8 +187,7 @@ npm run build      # build the extension and webview for production
 npm run watch      # rebuild on save
 npm run typecheck  # type-check the project
 npm run harness    # generate a test page at dev/harness.html
-npm run package      # create the Free .vsix package
-npm run package:pro  # create the Pro .vsix package
+npm run package    # create the .vsix package
 ```
 
 The test page (`dev/harness.html`) loads the real webview with a simulated host and a sample spritesheet. It is useful for iterating on the interface without launching VS Code. Serve it with:
@@ -201,6 +204,7 @@ Project structure:
 - `src/pixelEditorProvider.ts`: custom editor, PNG reading and writing, backups.
 - `src/protocol.ts`: messages between the extension and the webview.
 - `src/hostStrings.ts`: host strings in English and Spanish.
+- `src/license.ts`: Gumroad license verification and caching.
 - `webview/main.ts`: editor, tools, selection, history, and preview.
 - `webview/i18n.ts`: webview dictionaries and translation helpers.
 - `media/editor.html` and `media/style.css`: editor interface.

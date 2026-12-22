@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Merged Free and Pro into one VSIX.
+- Added a Pro license dialog with a Gumroad license key field and a Buy for $5 button.
+- Added Gumroad license verification with cached offline status and refund/dispute checks.
+- Stored the license key in VS Code SecretStorage.
+- Added Command Palette commands to enter and remove a Pro license.
+- Removed the separate Pro VSIX build.
+
 ## 0.6.0
 
 - Split the extension into Free and Pro builds from the same codebase.

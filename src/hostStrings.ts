@@ -29,6 +29,17 @@ export interface HostStrings {
   projectFormatLabel: string;
   projectFilter: string;
   proOnly: string;
+  licenseTitle: string;
+  licensePrompt: string;
+  licenseInvalid: string;
+  licenseNetwork: string;
+  licenseRefunded: string;
+  licenseActivated: string;
+  licenseDeactivated: string;
+  licenseRemoveConfirm: string;
+  removeLicense: string;
+  enterLicense: string;
+  buyPro: string;
 }
 
 const en: HostStrings = {
@@ -46,6 +57,17 @@ const en: HostStrings = {
   projectFormatLabel: 'Editable project (.passe)',
   projectFilter: 'Pixel Art project',
   proOnly: 'Pro only',
+  licenseTitle: 'Enter Pro license',
+  licensePrompt: 'Paste the license key from your Gumroad receipt.',
+  licenseInvalid: 'That license key is not valid for this product.',
+  licenseNetwork: 'Could not verify the license. Check your connection and try again.',
+  licenseRefunded: 'This purchase was refunded or disputed.',
+  licenseActivated: 'Pro license activated. Thank you!',
+  licenseDeactivated: 'Pro license removed from this device.',
+  licenseRemoveConfirm: 'Remove the Pro license from this device?',
+  removeLicense: 'Remove license',
+  enterLicense: 'Enter license',
+  buyPro: 'Buy for $5',
   saveTitle: 'Save new sprite',
   openImageTitle: 'Open image',
   pngFilter: 'PNG image',
@@ -76,6 +98,17 @@ const es: HostStrings = {
   projectFormatLabel: 'Proyecto editable (.passe)',
   projectFilter: 'Proyecto de Pixel Art',
   proOnly: 'Solo Pro',
+  licenseTitle: 'Ingresar licencia Pro',
+  licensePrompt: 'Pega la clave de licencia de tu recibo de Gumroad.',
+  licenseInvalid: 'Esa clave de licencia no es válida para este producto.',
+  licenseNetwork: 'No se pudo verificar la licencia. Revisa la conexión e intenta de nuevo.',
+  licenseRefunded: 'Esta compra fue reembolsada o disputada.',
+  licenseActivated: 'Licencia Pro activada. ¡Gracias!',
+  licenseDeactivated: 'Licencia Pro eliminada de este dispositivo.',
+  licenseRemoveConfirm: '¿Eliminar la licencia Pro de este dispositivo?',
+  removeLicense: 'Eliminar licencia',
+  enterLicense: 'Ingresar licencia',
+  buyPro: 'Comprar por 5 USD',
   saveTitle: 'Guardar nuevo sprite',
   openImageTitle: 'Abrir imagen',
   pngFilter: 'Imagen PNG',

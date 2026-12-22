@@ -479,6 +479,43 @@ main {
   font-size: 0.75rem;
 }
 
+.license-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--input-bg);
+}
+
+.license-box label {
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.license-row {
+  gap: 0.3rem;
+}
+
+.license-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.68rem;
+}
+
+.license-status {
+  min-height: 0.95rem;
+  font-size: 0.66rem;
+  line-height: 1.3;
+  color: var(--danger);
+}
+
+.license-status.success {
+  color: var(--vscode-testing-iconPassed, #73c991);
+}
+
 .pro-price {
   font-weight: 600;
   color: var(--accent);

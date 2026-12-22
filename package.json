@@ -2,7 +2,7 @@
   "name": "pixel-art-spritesheet-editor",
   "displayName": "Pixel Art & Spritesheet Editor",
   "description": "%description%",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "alba-tools",
   "author": "Basilio",
   "license": "MIT",
@@ -123,6 +123,16 @@
         "command": "pixelArt.saveAs",
         "title": "%command.saveAs.title%",
         "category": "Pixel Art"
+      },
+      {
+        "command": "pixelArt.enterLicense",
+        "title": "%command.enterLicense.title%",
+        "category": "Pixel Art"
+      },
+      {
+        "command": "pixelArt.removeLicense",
+        "title": "%command.removeLicense.title%",
+        "category": "Pixel Art"
       }
     ],
     "menus": {
@@ -236,9 +246,7 @@
     "devbuild": "node esbuild.mjs",
     "typecheck": "tsc --noEmit",
     "harness": "node dev/build-harness.mjs",
-    "package": "node scripts/package.mjs free",
-    "package:free": "node scripts/package.mjs free",
-    "package:pro": "node scripts/package.mjs pro",
+    "package": "node scripts/package.mjs",
     "publish": "npm run build && vsce publish --no-dependencies --readme-path README.marketplace.md"
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-import { FREE_MAX_LAYERS, FREE_MAX_SIZE, IS_PRO } from '../src/edition';
+import { FREE_MAX_LAYERS, FREE_MAX_SIZE } from '../src/edition';
 import type {
   HostMessage,
   ImageFormat,
@@ -513,6 +513,9 @@ export class PixelEditor {
   private readonly paywallMessage = $('paywallMessage');
   private readonly paywallCloseButton = $<HTMLButtonElement>('paywallClose');
   private readonly paywallUpgradeButton = $<HTMLButtonElement>('paywallUpgrade');
+  private readonly licenseInput = input('licenseInput');
+  private readonly licenseActivateButton = $<HTMLButtonElement>('licenseActivate');
+  private readonly licenseStatus = $('licenseStatus');
   private readonly zoomResetButton = $<HTMLButtonElement>('zoomReset');
   private readonly gridButton = $<HTMLButtonElement>('gridToggle');
   private readonly statusCoords = $('statusCoords');
@@ -570,6 +573,8 @@ export class PixelEditor {
   private width = 0;
   private height = 0;
   private sizeBlocked = false;
+  private proActive = false;
+  private pendingProject: string | null = null;
   private paywallOpen = false;
   private paywallReason: PaywallReason = 'size';
   private layers: Layer[] = [];
@@ -665,13 +670,21 @@ export class PixelEditor {
   handleHostMessage(message: HostMessage): void {
     switch (message.type) {
       case 'init':
+        this.proActive = message.pro;
         this.handleDocumentMessage(message);
         break;
       case 'load':
+        this.proActive = message.pro;
         this.handleDocumentMessage(message);
         break;
       case 'language':
         this.applyLanguageInfo(message);
+        break;
+      case 'license':
+        this.applyLicenseState(message.active);
+        break;
+      case 'licenseResult':
+        this.handleLicenseResult(message.success, message.message);
         break;
       case 'serialize':
         this.serialize(message.id, message.format);
@@ -715,7 +728,8 @@ export class PixelEditor {
   private handleDocumentMessage(message: InitMessage | LoadMessage): void {
     this.applyLanguageInfo(message);
     if (message.format === 'passe') {
-      if (!IS_PRO) {
+      if (!this.proActive) {
+        this.pendingProject = message.project ?? null;
         this.hideOverlay();
         this.showPaywall('project');
         return;
@@ -723,7 +737,58 @@ export class PixelEditor {
       this.loadProject(message.project ?? '');
       return;
     }
+    this.pendingProject = null;
     this.loadImage(message.dataUrl ?? '');
+  }
+
+  private setLicenseStatus(message: string, success = false): void {
+    this.licenseStatus.textContent = message;
+    this.licenseStatus.classList.toggle('success', success);
+  }
+
+  private submitLicense(): void {
+    const key = this.licenseInput.value.trim();
+    if (!key) {
+      this.setLicenseStatus(this.t('pro.licenseRequired'));
+      return;
+    }
+    this.licenseActivateButton.disabled = true;
+    this.setLicenseStatus(this.t('pro.activating'));
+    vscode.postMessage({ type: 'activateLicense', key });
+  }
+
+  private handleLicenseResult(success: boolean, message?: string): void {
+    this.licenseActivateButton.disabled = false;
+    if (success) {
+      this.setLicenseStatus('', true);
+      this.hidePaywall();
+      this.showToast(this.t('pro.activated'));
+      return;
+    }
+    this.setLicenseStatus(message ?? this.t('pro.invalid'));
+  }
+
+  private applyLicenseState(active: boolean): void {
+    this.proActive = active;
+    if (active) {
+      this.sizeBlocked = false;
+      this.hidePaywall();
+      const pending = this.pendingProject;
+      this.pendingProject = null;
+      if (pending !== null) {
+        void this.loadProject(pending);
+      }
+    } else {
+      this.sizeBlocked =
+        this.buffer !== null && (this.width > FREE_MAX_SIZE || this.height > FREE_MAX_SIZE);
+      if (this.sizeBlocked) {
+        this.showPaywall('size');
+      }
+    }
+    this.updateLayerUi();
+    this.updateSelectionUi();
+    this.updateStatusInfo();
+    this.needsRender = true;
   }
 
   private paywallMessageText(reason: PaywallReason): string {
@@ -737,8 +802,13 @@ export class PixelEditor {
   }
 
   private showPaywall(reason: PaywallReason): void {
+    if (this.proActive) {
+      return;
+    }
     this.paywallReason = reason;
     this.paywallMessage.textContent = this.paywallMessageText(reason);
+    this.setLicenseStatus('');
+    this.licenseActivateButton.disabled = false;
     this.paywall.classList.remove('hidden');
     this.paywallOpen = true;
   }
@@ -757,7 +827,7 @@ export class PixelEditor {
   }
 
   private ensureLayerSlot(): boolean {
-    if (IS_PRO || this.layers.length < FREE_MAX_LAYERS) {
+    if (this.proActive || this.layers.length < FREE_MAX_LAYERS) {
       return true;
     }
     this.showPaywall('layers');
@@ -820,6 +890,13 @@ export class PixelEditor {
     this.saveAsButton.addEventListener('click', () => vscode.postMessage({ type: 'saveAs' }));
     this.paywallCloseButton.addEventListener('click', () => this.hidePaywall());
     this.paywallUpgradeButton.addEventListener('click', () => vscode.postMessage({ type: 'openPro' }));
+    this.licenseActivateButton.addEventListener('click', () => this.submitLicense());
+    this.licenseInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        this.submitLicense();
+      }
+    });
     this.paywall.addEventListener('pointerdown', (event) => {
       if (event.target === this.paywall) {
         this.hidePaywall();
@@ -1177,7 +1254,7 @@ export class PixelEditor {
     image.addEventListener('load', () => {
       this.setupDocument(image);
       this.resetHistory();
-      this.sizeBlocked = !IS_PRO && (this.width > FREE_MAX_SIZE || this.height > FREE_MAX_SIZE);
+      this.sizeBlocked = !this.proActive && (this.width > FREE_MAX_SIZE || this.height > FREE_MAX_SIZE);
       this.pendingFit = true;
       this.tryFit();
       this.hideOverlay();
@@ -1227,7 +1304,7 @@ export class PixelEditor {
     this.imageSize.textContent = `${this.width} × ${this.height}`;
     this.resizeW.value = String(this.width);
     this.resizeH.value = String(this.height);
-    const resizeMax = IS_PRO ? '' : String(FREE_MAX_SIZE);
+    const resizeMax = this.proActive ? '' : String(FREE_MAX_SIZE);
     this.resizeW.max = resizeMax;
     this.resizeH.max = resizeMax;
     this.prefs.cellW = clamp(this.prefs.cellW, 1, this.width);
@@ -1799,10 +1876,15 @@ export class PixelEditor {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    const isField = isEditingElement(target);
     if (this.paywallOpen) {
       if (event.key === 'Escape') {
         event.preventDefault();
         this.hidePaywall();
+        return;
+      }
+      if (isField) {
         return;
       }
       if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') {
@@ -1814,8 +1896,6 @@ export class PixelEditor {
       event.preventDefault();
       return;
     }
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    const isField = isEditingElement(target);
     if (isField) {
       if (event.key === 'Escape' && target) {
         target.blur();
@@ -3557,7 +3637,7 @@ export class PixelEditor {
   }
 
   private serialize(id: number, format: ImageFormat): void {
-    if (!this.docCanvas || (format === 'passe' && !IS_PRO)) {
+    if (!this.docCanvas || (format === 'passe' && !this.proActive)) {
       vscode.postMessage({ type: 'serialized', id, dataUrl: '', historyIndex: -1 });
       return;
     }
@@ -3603,7 +3683,7 @@ export class PixelEditor {
     }
     const nextW = coerceInt(this.resizeW.value, 1, Number.MAX_SAFE_INTEGER, this.width);
     const nextH = coerceInt(this.resizeH.value, 1, Number.MAX_SAFE_INTEGER, this.height);
-    if (!IS_PRO && (nextW > FREE_MAX_SIZE || nextH > FREE_MAX_SIZE)) {
+    if (!this.proActive && (nextW > FREE_MAX_SIZE || nextH > FREE_MAX_SIZE)) {
       this.resizeW.value = String(this.width);
       this.resizeH.value = String(this.height);
       this.showPaywall('size');

@@ -15,6 +15,7 @@ export interface InitMessage extends LanguageInfo {
   project?: string;
   fileName: string;
   format: ImageFormat;
+  pro: boolean;
 }
 
 export interface LoadMessage extends LanguageInfo {
@@ -23,6 +24,7 @@ export interface LoadMessage extends LanguageInfo {
   project?: string;
   fileName: string;
   format: ImageFormat;
+  pro: boolean;
 }
 
 export interface LanguageMessage extends LanguageInfo {
@@ -59,6 +61,18 @@ export interface ActionMessage {
   action: EditorAction;
 }
 
+export interface LicenseMessage {
+  type: 'license';
+  active: boolean;
+  email?: string;
+}
+
+export interface LicenseResultMessage {
+  type: 'licenseResult';
+  success: boolean;
+  message?: string;
+}
+
 export type HostMessage =
   | InitMessage
   | LoadMessage
@@ -66,7 +80,9 @@ export type HostMessage =
   | SerializeRequest
   | SavedMessage
   | SaveErrorMessage
-  | ActionMessage;
+  | ActionMessage
+  | LicenseMessage
+  | LicenseResultMessage;
 
 export interface ReadyMessage {
   type: 'ready';
@@ -96,6 +112,11 @@ export interface OpenProMessage {
   type: 'openPro';
 }
 
+export interface ActivateLicenseMessage {
+  type: 'activateLicense';
+  key: string;
+}
+
 export interface FocusStateMessage {
   type: 'focusState';
   focused: boolean;
@@ -114,6 +135,7 @@ export type WebviewMessage =
   | SaveRequestMessage
   | SaveAsRequestMessage
   | OpenProMessage
+  | ActivateLicenseMessage
   | SetLanguageMessage
   | FocusStateMessage;
 
@@ -142,6 +164,8 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
       return { type: 'saveAs' };
     case 'openPro':
       return { type: 'openPro' };
+    case 'activateLicense':
+      return typeof value.key === 'string' ? { type: 'activateLicense', key: value.key } : undefined;
     case 'dirty':
       return typeof value.dirty === 'boolean'
         ? { type: 'dirty', dirty: value.dirty }
@@ -180,7 +204,7 @@ export function isHostMessage(value: unknown): value is HostMessage {
   switch (value.type) {
     case 'init':
     case 'load': {
-      if (typeof value.fileName !== 'string' || !hasLanguageInfo(value)) {
+      if (typeof value.fileName !== 'string' || typeof value.pro !== 'boolean' || !hasLanguageInfo(value)) {
         return false;
       }
       if (value.format === 'png') {
@@ -208,6 +232,16 @@ export function isHostMessage(value: unknown): value is HostMessage {
         value.action === 'paste' ||
         value.action === 'selectAll' ||
         value.action === 'deselect'
+      );
+    case 'license':
+      return (
+        typeof value.active === 'boolean' &&
+        (value.email === undefined || typeof value.email === 'string')
+      );
+    case 'licenseResult':
+      return (
+        typeof value.success === 'boolean' &&
+        (value.message === undefined || typeof value.message === 'string')
       );
     default:
       return false;

@@ -4,6 +4,7 @@ let preference = params.get('lang') === 'es' || params.get('lang') === 'en' ? pa
 let language = preference === 'auto' ? systemLanguage : preference;
 
 let saveFormat = 'png';
+let proActive = false;
 
 function languageInfo() {
   return { language, preference, systemLanguage };
@@ -17,12 +18,17 @@ window.__setSaveFormat = (format) => {
   saveFormat = format;
 };
 
+window.__setLicenseActive = (active) => {
+  proActive = active;
+  window.postMessage({ type: 'license', active, email: active ? 'buyer@example.com' : undefined }, '*');
+};
+
 window.__loadProject = (project, fileName = 'project.passe') => {
-  window.postMessage({ type: 'load', project, fileName, format: 'passe', ...languageInfo() }, '*');
+  window.postMessage({ type: 'load', project, fileName, format: 'passe', pro: proActive, ...languageInfo() }, '*');
 };
 
 window.__loadPng = (dataUrl, fileName = 'image.png') => {
-  window.postMessage({ type: 'load', dataUrl, fileName, format: 'png', ...languageInfo() }, '*');
+  window.postMessage({ type: 'load', dataUrl, fileName, format: 'png', pro: proActive, ...languageInfo() }, '*');
 };
 
 const cell = 16;
@@ -101,6 +107,7 @@ function postInit() {
     dataUrl: buildSheet(),
     fileName: 'slime.png',
     format: 'png',
+    pro: proActive,
     ...languageInfo()
   }, '*');
 }
@@ -123,6 +130,17 @@ window.acquireVsCodeApi = () => ({
       preference = message.preference;
       language = preference === 'auto' ? systemLanguage : preference;
       window.setTimeout(() => window.postMessage({ type: 'language', ...languageInfo() }, '*'), 30);
+    } else if (message.type === 'openPro') {
+      window.__openedPro = true;
+    } else if (message.type === 'activateLicense') {
+      const success = message.key === 'TEST-PRO-LICENSE';
+      window.setTimeout(() => {
+        window.postMessage({ type: 'licenseResult', success, message: success ? undefined : 'Invalid test license' }, '*');
+        if (success) {
+          proActive = true;
+          window.postMessage({ type: 'license', active: true, email: 'buyer@example.com' }, '*');
+        }
+      }, 30);
     }
   },
   getState() {
