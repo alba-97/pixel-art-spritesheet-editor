@@ -726,19 +726,19 @@ export class PixelEditor {
     this.loadImage(message.dataUrl ?? '');
   }
 
-  private paywallMessageKey(reason: PaywallReason): MessageKey {
+  private paywallMessageText(reason: PaywallReason): string {
     if (reason === 'layers') {
-      return 'pro.layerLimit';
+      return this.t('pro.layerLimit', { layers: FREE_MAX_LAYERS });
     }
     if (reason === 'project') {
-      return 'pro.projectLocked';
+      return this.t('pro.projectLocked');
     }
-    return 'pro.sizeLimit';
+    return this.t('pro.sizeLimit', { size: FREE_MAX_SIZE });
   }
 
   private showPaywall(reason: PaywallReason): void {
     this.paywallReason = reason;
-    this.paywallMessage.textContent = this.t(this.paywallMessageKey(reason));
+    this.paywallMessage.textContent = this.paywallMessageText(reason);
     this.paywall.classList.remove('hidden');
     this.paywallOpen = true;
   }
@@ -984,7 +984,7 @@ export class PixelEditor {
     this.updateStatusInfo();
     this.updateOverlayText();
     if (this.paywallOpen) {
-      this.paywallMessage.textContent = this.t(this.paywallMessageKey(this.paywallReason));
+      this.paywallMessage.textContent = this.paywallMessageText(this.paywallReason);
     }
     this.needsRender = true;
   }

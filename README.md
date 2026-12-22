@@ -29,7 +29,7 @@ A complete pixel art editor inside VS Code, with drawing and selection tools, un
 
 This repository builds two editions from the same code:
 
-- **Free:** edit canvases up to 256 × 256 pixels and up to 3 layers. Saving works as PNG. Editable `.passe` projects are shown in Save As as a Pro option.
+- **Free:** edit canvases up to 512 × 512 pixels and up to 5 layers. Saving works as PNG. Editable `.passe` projects are shown in Save As as a Pro option.
 - **Pro:** unlimited canvas size and layers, editable `.passe` project files, and PNG export. Pro is a one-time $5 purchase.
 
 In the Free edition, trying to exceed a limit or choosing `.passe` opens an upgrade message with a link to get Pro.
@@ -95,7 +95,7 @@ Change the value to `pixelArt.editor`, or remove the entry to let the extension'
 - The toolbar adds, duplicates, deletes, moves, and merges layers. Deleting the last remaining layer is disabled.
 - Copy and cut always read the active layer. Paste creates a new **Pasted** layer above it.
 - Layers are not stored in the PNG. Saving to PNG writes the visible layers flattened together, and reopening the PNG gives a single layer again.
-- Pro can save and reopen `.passe` project files with all layers, names, visibility, opacity, and the active layer preserved. The Free edition allows up to 3 layers; Pro has no layer limit.
+- Pro can save and reopen `.passe` project files with all layers, names, visibility, opacity, and the active layer preserved. The Free edition allows up to 5 layers; Pro has no layer limit.
 
 ### Modifiers
 
@@ -167,8 +167,8 @@ On macOS, use `Cmd` instead of `Ctrl`.
 ## Format and limitations
 
 - The editor works with lossless PNG files and, in Pro, `.passe` editable projects.
-- Free canvas limit: 256 × 256 pixels. Pro has no fixed 4096 × 4096 limit.
-- Free layer limit: 3 layers. Pro supports unlimited layers.
+- Free canvas limit: 512 × 512 pixels. Pro has no fixed 4096 × 4096 limit.
+- Free layer limit: 5 layers. Pro supports unlimited layers.
 - PNG saving flattens visible layers. `.passe` projects keep layers, visibility, opacity, names, and the active layer. There is no onion skin.
 - The clipboard is internal to the editor: copy and paste work within the same image.
 - History is kept in memory while the editor is open.
